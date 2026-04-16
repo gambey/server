@@ -88,7 +88,107 @@ async function listScoreRecords(req, res, next) {
   }
 }
 
+async function batchChangeScore(req, res, next) {
+  try {
+    let app;
+    try {
+      app = parseApp(req.body.app || req.query.app, { required: true });
+    } catch (e) {
+      return res.status(e.statusCode || 400).json({ code: e.statusCode || 400, message: e.message });
+    }
+    const {
+      user_ids: userIds,
+      score_change: scoreChange,
+      change_type: changeType,
+      tier_days: tierDays,
+    } = req.body;
+
+    if (!Array.isArray(userIds) || userIds.length === 0) {
+      return res.status(400).json({ code: 400, message: 'user_ids must be a non-empty array' });
+    }
+    if (changeType == null || tierDays == null) {
+      return res.status(400).json({ code: 400, message: 'change_type and tier_days are required' });
+    }
+
+    const result = await scoreService.batchChangeScore({
+      userIds,
+      scoreChange,
+      changeType,
+      tierDays,
+      app,
+    });
+    return res.status(201).json({ code: 0, data: result });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.statusCode, message: err.message });
+    }
+    return next(err);
+  }
+}
+
+async function batchAddExpireAndDeductScore(req, res, next) {
+  try {
+    let app;
+    try {
+      app = parseApp(req.body.app || req.query.app, { required: true });
+    } catch (e) {
+      return res.status(e.statusCode || 400).json({ code: e.statusCode || 400, message: e.message });
+    }
+    const { user_ids: userIds, tier_days: tierDays, score_change: scoreChange } = req.body;
+    if (!Array.isArray(userIds) || userIds.length === 0) {
+      return res.status(400).json({ code: 400, message: 'user_ids must be a non-empty array' });
+    }
+    if (tierDays == null) {
+      return res.status(400).json({ code: 400, message: 'tier_days is required' });
+    }
+    const result = await scoreService.batchAddExpireAndDeductScore({
+      userIds,
+      tierDays,
+      scoreChange,
+      app,
+    });
+    return res.status(201).json({ code: 0, data: result });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.statusCode, message: err.message });
+    }
+    return next(err);
+  }
+}
+
+async function batchReduceExpire(req, res, next) {
+  try {
+    let app;
+    try {
+      app = parseApp(req.body.app || req.query.app, { required: true });
+    } catch (e) {
+      return res.status(e.statusCode || 400).json({ code: e.statusCode || 400, message: e.message });
+    }
+    const { user_ids: userIds, reduce_days: reduceDays } = req.body;
+    if (!Array.isArray(userIds) || userIds.length === 0) {
+      return res.status(400).json({ code: 400, message: 'user_ids must be a non-empty array' });
+    }
+    if (reduceDays == null) {
+      return res.status(400).json({ code: 400, message: 'reduce_days is required' });
+    }
+    const result = await scoreService.batchReduceExpire({
+      userIds,
+      reduceDays,
+      app,
+    });
+    return res.status(201).json({ code: 0, data: result });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.statusCode, message: err.message });
+    }
+    return next(err);
+  }
+}
+
 module.exports = {
   changeScore,
+  batchChangeScore,
+  batchAddExpireAndDeductScore,
+  batchReduceExpire,
   listScoreRecords,
 };

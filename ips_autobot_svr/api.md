@@ -23,15 +23,22 @@ Admin and user auth, logs, recharge APIs. Multi-app zhiling/yifei — pass app w
 | POST | [/api/recharge](#postapirecharge) | Create recharge record (admin or user) |
 | POST | [/api/score/change](#postapiscorechange) | Increase or deduct user score (admin only) |
 | GET | [/api/score/records](#getapiscorerecords) | List score records (admin sees all, user sees own) |
+| POST | [/api/score/yifei/batch/add](#postapiscoreyifeibatchadd) | Batch add yifei score for users (admin only) |
+| POST | [/api/score/yifei/batch/add-expire](#postapiscoreyifeibatchadd-expire) | Batch add yifei expire days and deduct score (admin only) |
+| POST | [/api/score/yifei/batch/reduce-expire](#postapiscoreyifeibatchreduce-expire) | Batch reduce yifei expire days (admin only) |
+| POST | [/api/score/zhiling/batch/add](#postapiscorezhilingbatchadd) | Batch add zhiling score for users (admin only) |
+| POST | [/api/score/zhiling/batch/add-expire](#postapiscorezhilingbatchadd-expire) | Batch add zhiling expire days and deduct score (admin only) |
+| POST | [/api/score/zhiling/batch/reduce-expire](#postapiscorezhilingbatchreduce-expire) | Batch reduce zhiling expire days (admin only) |
 | GET | [/api/users](#getapiusers) | List users (admin only) |
 | POST | [/api/users](#postapiusers) | Create user |
+| POST | [/api/users/batch](#postapiusersbatch) | Batch create users |
 | POST | [/api/users/login](#postapiuserslogin) | User login (by phone or username) |
 | GET | [/api/users/mac](#getapiusersmac) | Get bound MAC for current user or admin-specified user |
 | PUT | [/api/users/mac](#putapiusersmac) | Bind or update MAC (globally unique) |
 | POST | [/api/users/mac/verify](#postapiusersmacverify) | Verify MAC matches bound value (user JWT only) |
 | GET | [/api/users/me](#getapiusersme) | Get current user profile |
 | PUT | [/api/users/password](#putapiuserspassword) | Change password (no old password required; user self or admin for another user) |
-| PUT | [/api/users/{id}](#putapiusersid) | Update user profile fields (admin only; normal admin has limited fields) |
+| PUT | [/api/users/{id}](#putapiusersid) | Update user profile fields (admin only; both super admin and normal admin can edit remark) |
 | PUT | [/api/users/{id}/disable](#putapiusersiddisable) | Disable user (admin only) |
 | DELETE | [/api/users/{id}/mac](#deleteapiusersidmac) | Unbind user MAC (super admin only) |
 
@@ -496,6 +503,178 @@ end_date?: string
 
 ***
 
+### [POST]/api/score/yifei/batch/add
+
+- Summary  
+Batch add yifei score for users (admin only)
+
+- Security  
+bearerAuth  
+
+#### RequestBody
+
+- application/json
+
+```typescript
+{
+  user_ids?: integer[]
+  tier_days: enum[30, 90, 180, 365]
+  // Optional override amount; default uses selected tier score
+  score_change?: integer
+}
+```
+
+#### Responses
+
+- 201 Batch add completed
+
+- 400 Bad request / strategy mismatch / insufficient score
+
+***
+
+### [POST]/api/score/yifei/batch/add-expire
+
+- Summary  
+Batch add yifei expire days and deduct score (admin only)
+
+- Security  
+bearerAuth  
+
+#### RequestBody
+
+- application/json
+
+```typescript
+{
+  user_ids?: integer[]
+  // Expire days to add and tier score basis
+  tier_days: enum[30, 90, 180, 365]
+  // Optional override deducted score; default uses selected tier score
+  score_change?: integer
+}
+```
+
+#### Responses
+
+- 201 Batch add expire completed and score deducted
+
+- 400 Bad request / strategy mismatch / insufficient score
+
+***
+
+### [POST]/api/score/yifei/batch/reduce-expire
+
+- Summary  
+Batch reduce yifei expire days (admin only)
+
+- Security  
+bearerAuth  
+
+#### RequestBody
+
+- application/json
+
+```typescript
+{
+  user_ids?: integer[]
+  reduce_days: integer
+}
+```
+
+#### Responses
+
+- 201 Batch reduce expire completed
+
+- 400 Bad request
+
+***
+
+### [POST]/api/score/zhiling/batch/add
+
+- Summary  
+Batch add zhiling score for users (admin only)
+
+- Security  
+bearerAuth  
+
+#### RequestBody
+
+- application/json
+
+```typescript
+{
+  user_ids?: integer[]
+  tier_days: enum[30, 90, 180, 365]
+  // Optional override amount; default uses selected tier score
+  score_change?: integer
+}
+```
+
+#### Responses
+
+- 201 Batch add completed
+
+- 400 Bad request / strategy mismatch / insufficient score
+
+***
+
+### [POST]/api/score/zhiling/batch/add-expire
+
+- Summary  
+Batch add zhiling expire days and deduct score (admin only)
+
+- Security  
+bearerAuth  
+
+#### RequestBody
+
+- application/json
+
+```typescript
+{
+  user_ids?: integer[]
+  // Expire days to add and tier score basis
+  tier_days: enum[30, 90, 180, 365]
+  // Optional override deducted score; default uses selected tier score
+  score_change?: integer
+}
+```
+
+#### Responses
+
+- 201 Batch add expire completed and score deducted
+
+- 400 Bad request / strategy mismatch / insufficient score
+
+***
+
+### [POST]/api/score/zhiling/batch/reduce-expire
+
+- Summary  
+Batch reduce zhiling expire days (admin only)
+
+- Security  
+bearerAuth  
+
+#### RequestBody
+
+- application/json
+
+```typescript
+{
+  user_ids?: integer[]
+  reduce_days: integer
+}
+```
+
+#### Responses
+
+- 201 Batch reduce expire completed
+
+- 400 Bad request
+
+***
+
 ### [GET]/api/users
 
 - Summary  
@@ -516,6 +695,10 @@ limit?: integer //default: 20
 
 ```typescript
 username?: string
+```
+
+```typescript
+remark?: string
 ```
 
 ```typescript
@@ -555,6 +738,7 @@ last_login_to?: string
     items: {
       id?: integer
       username?: string
+      remark?: string
       phone?: string
       status?: integer
       created_at?: string
@@ -585,7 +769,7 @@ Create user
 ```typescript
 {
   // User display name
-  username?: string
+  username: string
   phone: string
   passwordEncrypted: string
   // Initial member_type for zhiling client only; yifei starts as 0
@@ -597,7 +781,35 @@ Create user
 
 - 201 User created; response includes clients.zhiling and clients.yifei defaults
 
-- 409 Phone already registered
+- 409 Username already registered
+
+***
+
+### [POST]/api/users/batch
+
+- Summary  
+Batch create users
+
+#### RequestBody
+
+- application/json
+
+```typescript
+{
+  users: {
+    username: string
+    phone: string
+    passwordEncrypted: string
+    member_type?: enum[0, 1]
+  }[]
+}
+```
+
+#### Responses
+
+- 201 Created at least one user; per-item result returned
+
+- 400 Request invalid or all items failed
 
 ***
 
@@ -634,6 +846,7 @@ User login (by phone or username)
     user: {
       id?: integer
       username?: string
+      remark?: string
       phone?: string
       status?: integer
       created_at?: string
@@ -648,6 +861,8 @@ User login (by phone or username)
 - 400 Phone or username and password required
 
 - 401 Invalid credentials
+
+- 409 Multiple accounts share the same phone; use username login
 
 ***
 
@@ -778,7 +993,7 @@ bearerAuth
 ### [PUT]/api/users/{id}
 
 - Summary  
-Update user profile fields (admin only; normal admin has limited fields)
+Update user profile fields (admin only; both super admin and normal admin can edit remark)
 
 - Security  
 bearerAuth  
@@ -790,6 +1005,8 @@ bearerAuth
 ```typescript
 {
   username?: string
+  // User remark; editable by both super admin and normal admin
+  remark?: string
   phone?: string
   status?: enum[0, 1]
   clients: {

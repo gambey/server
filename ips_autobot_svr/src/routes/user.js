@@ -23,6 +23,9 @@ const router = express.Router();
  *         name: username
  *         schema: { type: string }
  *       - in: query
+ *         name: remark
+ *         schema: { type: string }
+ *       - in: query
  *         name: phone
  *         schema: { type: string }
  *       - in: query
@@ -59,6 +62,7 @@ const router = express.Router();
  *                         properties:
  *                           id: { type: integer }
  *                           username: { type: string, nullable: true }
+ *                           remark: { type: string }
  *                           phone: { type: string }
  *                           status: { type: integer }
  *                           created_at: { type: string }
@@ -78,7 +82,7 @@ const router = express.Router();
  *         application/json:
  *           schema:
  *             type: object
- *             required: [phone, passwordEncrypted]
+ *             required: [username, phone, passwordEncrypted]
  *             properties:
  *               username: { type: string, description: User display name }
  *               phone: { type: string }
@@ -88,10 +92,43 @@ const router = express.Router();
  *       201:
  *         description: User created; response includes clients.zhiling and clients.yifei defaults
  *       409:
- *         description: Phone already registered
+ *         description: Username already registered
  */
 router.get('/', authMiddleware, requireAdmin, userController.listUsers);
 router.post('/', decryptPasswordFields, userController.createUser);
+/**
+ * @openapi
+ * /api/users/batch:
+ *   post:
+ *     summary: Batch create users
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [users]
+ *             properties:
+ *               users:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 500
+ *                 items:
+ *                   type: object
+ *                   required: [username, phone, passwordEncrypted]
+ *                   properties:
+ *                     username: { type: string }
+ *                     phone: { type: string }
+ *                     passwordEncrypted: { type: string }
+ *                     member_type: { type: integer, enum: [0, 1] }
+ *     responses:
+ *       201:
+ *         description: Created at least one user; per-item result returned
+ *       400:
+ *         description: Request invalid or all items failed
+ */
+router.post('/batch', userController.batchCreateUsers);
 
 /**
  * @openapi
@@ -128,6 +165,7 @@ router.post('/', decryptPasswordFields, userController.createUser);
  *                       properties:
  *                         id: { type: integer }
  *                         username: { type: string, nullable: true }
+ *                         remark: { type: string }
  *                         phone: { type: string }
  *                         status: { type: integer }
  *                         created_at: { type: string }
@@ -137,6 +175,8 @@ router.post('/', decryptPasswordFields, userController.createUser);
  *         description: Phone or username and password required
  *       401:
  *         description: Invalid credentials
+ *       409:
+ *         description: Multiple accounts share the same phone; use username login
  */
 router.post('/login', decryptPasswordFields, userController.login);
 
@@ -289,7 +329,7 @@ router.delete('/:id/mac', authMiddleware, requireSuperAdmin, userController.unbi
  * @openapi
  * /api/users/{id}:
  *   put:
- *     summary: Update user profile fields (admin only; normal admin has limited fields)
+ *     summary: Update user profile fields (admin only; both super admin and normal admin can edit remark)
  *     tags: [User]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -304,6 +344,7 @@ router.delete('/:id/mac', authMiddleware, requireSuperAdmin, userController.unbi
  *             type: object
  *             properties:
  *               username: { type: string, nullable: true }
+ *               remark: { type: string, maxLength: 256, description: "User remark; editable by both super admin and normal admin" }
  *               phone: { type: string }
  *               status: { type: integer, enum: [0, 1] }
  *               clients:

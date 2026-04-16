@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS admins (
 CREATE TABLE IF NOT EXISTS users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(64) DEFAULT NULL COMMENT '用户名',
-  phone VARCHAR(32) NOT NULL UNIQUE,
+  remark VARCHAR(256) NOT NULL DEFAULT '' COMMENT '备注',
+  phone VARCHAR(32) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   login_ip VARCHAR(45) DEFAULT NULL,
   last_login_at DATETIME DEFAULT NULL,
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS users (
   mac_addr_zhiling VARCHAR(32) DEFAULT NULL COMMENT '智灵网卡 MAC',
   mac_addr_yifei VARCHAR(32) DEFAULT NULL COMMENT '翼飞网卡 MAC',
   status TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0=禁用 1=正常',
+  UNIQUE KEY uq_users_username (username),
   UNIQUE KEY uq_users_mac_zhiling (mac_addr_zhiling),
   UNIQUE KEY uq_users_mac_yifei (mac_addr_yifei)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

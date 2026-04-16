@@ -10,6 +10,8 @@
     "db:init": "node scripts/init-db.js",
     "db:seed": "node scripts/seed-admin.js",
     "db:migrate-user-username": "node scripts/migrate-add-user-username.js",
+    "db:migrate-user-remark": "node scripts/migrate-add-user-remark.js",
+    "db:migrate-user-unique-account": "node scripts/migrate-user-unique-username-drop-phone-unique.js",
     "db:migrate-user-mac": "node scripts/migrate-add-user-mac-addr.js",
     "db:migrate-user-score": "node scripts/migrate-add-user-score.js",
     "db:migrate-user-score-tiers": "node scripts/migrate-add-user-score-tiers.js",

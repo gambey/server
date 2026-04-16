@@ -6,7 +6,7 @@ const { appColumnMap } = require('../utils/clientApp');
 
 const SALT_ROUNDS = 10;
 
-const LIST_USER_COLS = `id, username, phone, created_at, last_login_at, status,
+const LIST_USER_COLS = `id, username, remark, phone, created_at, last_login_at, status,
   member_type_zhiling, member_type_yifei,
   member_expire_at_zhiling, member_expire_at_yifei,
   score_zhiling, score_yifei,
@@ -43,6 +43,7 @@ function attachClients(row) {
   const base = {
     id: rest.id,
     username: rest.username,
+    remark: rest.remark || '',
     phone: rest.phone,
     status: rest.status,
     created_at: rest.created_at,
@@ -57,7 +58,7 @@ function attachClients(row) {
   };
 }
 
-async function list({ page = 1, limit = 20, username, phone, status, created_at_from, created_at_to, last_login_from, last_login_to }) {
+async function list({ page = 1, limit = 20, username, remark, phone, status, created_at_from, created_at_to, last_login_from, last_login_to }) {
   const safeLimit = Math.min(Math.max(1, parseInt(limit, 10) || 20), 100);
   const safePage = Math.max(1, parseInt(page, 10) || 1);
   const offset = (safePage - 1) * safeLimit;
@@ -67,6 +68,10 @@ async function list({ page = 1, limit = 20, username, phone, status, created_at_
   if (username && String(username).trim()) {
     where.push('username LIKE ?');
     params.push(`%${String(username).trim()}%`);
+  }
+  if (remark && String(remark).trim()) {
+    where.push('remark LIKE ?');
+    params.push(`%${String(remark).trim()}%`);
   }
   if (phone && String(phone).trim()) {
     where.push('phone LIKE ?');
@@ -119,10 +124,18 @@ async function list({ page = 1, limit = 20, username, phone, status, created_at_
 
 async function findByPhone(phone) {
   const [rows] = await pool.query(
-    `SELECT ${FULL_USER_COLS} FROM users WHERE phone = ?`,
+    `SELECT ${FULL_USER_COLS} FROM users WHERE phone = ? ORDER BY id ASC`,
     [phone]
   );
   return rows[0] || null;
+}
+
+async function findAllByPhone(phone) {
+  const [rows] = await pool.query(
+    `SELECT ${FULL_USER_COLS} FROM users WHERE phone = ? ORDER BY id ASC`,
+    [phone]
+  );
+  return rows;
 }
 
 async function findByUsername(username) {
@@ -227,6 +240,9 @@ async function updateUserById(id, payload = {}) {
     const v = payload.username;
     addField('username', v == null || String(v).trim() === '' ? null : String(v).trim());
   }
+  if (Object.prototype.hasOwnProperty.call(payload, 'remark')) {
+    addField('remark', String(payload.remark ?? '').trim());
+  }
   if (Object.prototype.hasOwnProperty.call(payload, 'phone')) {
     addField('phone', String(payload.phone).trim());
   }
@@ -270,7 +286,7 @@ async function updateUserById(id, payload = {}) {
     await pool.query(`UPDATE users SET ${fields.join(', ')} WHERE id = ?`, params);
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {
-      const e = new Error('Phone or MAC already exists');
+      const e = new Error('Username or MAC already exists');
       e.code = 'USER_UNIQUE_CONFLICT';
       throw e;
     }
@@ -324,6 +340,7 @@ async function subtractMemberExpireDays(id, days, app) {
 module.exports = {
   list,
   findByPhone,
+  findAllByPhone,
   findByUsername,
   findById,
   findByMacAddr,

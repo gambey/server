@@ -166,6 +166,10 @@ docker-compose up -d --build
 ```bash
 # users.username 字段迁移（历史版本兼容）
 docker compose exec app node scripts/migrate-add-user-username.js
+# users.remark 字段（备注，最大 256，默认空字符串）
+docker compose exec app npm run db:migrate-user-remark
+# users: 账号唯一（username），手机号允许重复
+docker compose exec app npm run db:migrate-user-unique-account
 # users.mac_addr + 唯一索引
 docker compose exec app npm run db:migrate-user-mac
 # users.score + score_record
@@ -354,6 +358,10 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```bash
 # users.username 字段迁移（历史版本兼容）
 docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app node scripts/migrate-add-user-username.js
+# users.remark 字段（备注，最大 256，默认空字符串）
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app npm run db:migrate-user-remark
+# users: 账号唯一（username），手机号允许重复
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app npm run db:migrate-user-unique-account
 # users.mac_addr + 唯一索引
 docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app npm run db:migrate-user-mac
 # users.score + score_record

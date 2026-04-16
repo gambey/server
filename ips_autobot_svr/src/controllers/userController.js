@@ -4,6 +4,7 @@ const { userLoginLogger } = require('../utils/logger');
 const pool = require('../config/db');
 const { normalizeMac, macEqualsNormalized } = require('../utils/mac');
 const { parseApp } = require('../utils/clientApp');
+const rsa = require('../utils/rsa');
 
 function buildUserProfile(user) {
   return userService.attachClients(user);
@@ -25,6 +26,8 @@ async function listUsers(req, res, next) {
     const limit = parseInt(req.query.limit, 10) || 20;
     const rawUsername = req.query.username;
     const username = typeof rawUsername === 'string' && rawUsername.trim() ? rawUsername.trim() : undefined;
+    const rawRemark = req.query.remark;
+    const remark = typeof rawRemark === 'string' && rawRemark.trim() ? rawRemark.trim() : undefined;
     const rawPhone = req.query.phone;
     const phone = typeof rawPhone === 'string' && rawPhone.trim() ? rawPhone.trim() : undefined;
     const status = req.query.status !== undefined && req.query.status !== '' ? parseInt(req.query.status, 10) : undefined;
@@ -37,6 +40,7 @@ async function listUsers(req, res, next) {
       page,
       limit,
       username,
+      remark,
       phone,
       status: status === 0 || status === 1 ? status : undefined,
       created_at_from,
@@ -52,29 +56,118 @@ async function listUsers(req, res, next) {
 
 async function createUser(req, res, next) {
   try {
-    const { username, phone, password, member_type: memberType } = req.body;
-    if (!phone || !password) {
-      return res.status(400).json({ code: 400, message: 'Phone and password required' });
+    const created = await createSingleUser(req.body || {});
+    if (!created.ok) {
+      return res.status(created.code || 400).json({ code: created.code || 400, message: created.message });
     }
-    const existing = await userService.findByPhone(phone);
-    if (existing) {
-      return res.status(409).json({ code: 409, message: 'Phone already registered' });
-    }
-    const id = await userService.create({ username: username || null, phone, password, memberType: memberType ?? 0 });
     res.status(201).json({
       code: 0,
       data: {
-        id,
-        username: username || null,
-        phone,
+        id: created.id,
+        username: created.username,
+        remark: '',
+        phone: created.phone,
         clients: {
-          zhiling: { ...DEFAULT_CLIENT, member_type: memberType ?? 0 },
+          zhiling: { ...DEFAULT_CLIENT, member_type: created.memberType },
           yifei: { ...DEFAULT_CLIENT },
         },
       },
     });
   } catch (err) {
     next(err);
+  }
+}
+
+async function createSingleUser(payload = {}) {
+  const { username, phone, password, passwordEncrypted, member_type: memberTypeRaw } = payload;
+  const account = typeof username === 'string' ? username.trim() : '';
+  const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
+  let plainPassword = typeof password === 'string' ? password : '';
+  if (!plainPassword && typeof passwordEncrypted === 'string' && passwordEncrypted.trim()) {
+    try {
+      plainPassword = rsa.decrypt(passwordEncrypted);
+    } catch (e) {
+      return { ok: false, code: 400, message: 'Decryption failed' };
+    }
+  }
+  if (!account || !cleanPhone || !plainPassword) {
+    return { ok: false, code: 400, message: 'Username, phone and password required' };
+  }
+  const memberType = memberTypeRaw === undefined ? 0 : parseInt(memberTypeRaw, 10);
+  if (!(memberType === 0 || memberType === 1)) {
+    return { ok: false, code: 400, message: 'member_type must be 0 or 1' };
+  }
+  const existing = await userService.findByUsername(account);
+  if (existing) {
+    return { ok: false, code: 409, message: 'Username already registered' };
+  }
+  try {
+    const id = await userService.create({ username: account, phone: cleanPhone, password: plainPassword, memberType });
+    return { ok: true, id, username: account, phone: cleanPhone, memberType };
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') {
+      return { ok: false, code: 409, message: 'Username already registered' };
+    }
+    throw err;
+  }
+}
+
+async function batchCreateUsers(req, res, next) {
+  try {
+    const users = Array.isArray(req.body?.users) ? req.body.users : [];
+    if (users.length === 0) {
+      return res.status(400).json({ code: 400, message: 'users must be a non-empty array' });
+    }
+    if (users.length > 500) {
+      return res.status(400).json({ code: 400, message: 'users size must be <= 500' });
+    }
+    const items = [];
+    for (let i = 0; i < users.length; i += 1) {
+      const input = users[i] || {};
+      try {
+        const result = await createSingleUser(input);
+        if (result.ok) {
+          items.push({
+            index: i,
+            success: true,
+            id: result.id,
+            username: result.username,
+            phone: result.phone,
+          });
+        } else {
+          items.push({
+            index: i,
+            success: false,
+            username: input.username || null,
+            phone: input.phone || null,
+            code: result.code || 400,
+            message: result.message || 'Create failed',
+          });
+        }
+      } catch (e) {
+        items.push({
+          index: i,
+          success: false,
+          username: input.username || null,
+          phone: input.phone || null,
+          code: 500,
+          message: 'Internal error',
+        });
+      }
+    }
+    const successCount = items.filter((it) => it.success).length;
+    const failCount = items.length - successCount;
+    return res.status(successCount > 0 ? 201 : 400).json({
+      code: 0,
+      data: {
+        total: items.length,
+        successCount,
+        failCount,
+        items,
+      },
+    });
+  } catch (err) {
+    return next(err);
   }
 }
 
@@ -91,9 +184,17 @@ async function login(req, res, next) {
       await writeUserLoginLog(null, '', ip, false);
       return res.status(400).json({ code: 400, message: 'Phone or username required' });
     }
-    const user = (username != null && String(username).trim() !== '')
-      ? await userService.findByUsername(String(username).trim())
-      : await userService.findByPhone(phone);
+    let user = null;
+    if (username != null && String(username).trim() !== '') {
+      user = await userService.findByUsername(String(username).trim());
+    } else {
+      const samePhoneUsers = await userService.findAllByPhone(String(phone).trim());
+      if (samePhoneUsers.length > 1) {
+        await writeUserLoginLog(null, account, ip, false);
+        return res.status(409).json({ code: 409, message: 'Multiple accounts found for this phone, please login with username' });
+      }
+      user = samePhoneUsers[0] || null;
+    }
     if (!user) {
       await writeUserLoginLog(null, account, ip, false);
       return res.status(401).json({ code: 401, message: 'Invalid credentials' });
@@ -412,6 +513,13 @@ async function updateUser(req, res, next) {
     const payload = {};
 
     if (isSuperAdmin && Object.prototype.hasOwnProperty.call(body, 'username')) payload.username = body.username;
+    if (Object.prototype.hasOwnProperty.call(body, 'remark')) {
+      const remark = String(body.remark ?? '');
+      if (remark.length > 256) {
+        return res.status(400).json({ code: 400, message: 'remark must be at most 256 characters' });
+      }
+      payload.remark = remark;
+    }
     if (Object.prototype.hasOwnProperty.call(body, 'phone')) {
       const phone = String(body.phone || '').trim();
       if (!phone) return res.status(400).json({ code: 400, message: 'phone cannot be empty' });
@@ -468,6 +576,7 @@ async function updateUser(req, res, next) {
 module.exports = {
   listUsers,
   createUser,
+  batchCreateUsers,
   login,
   me,
   changePassword,
