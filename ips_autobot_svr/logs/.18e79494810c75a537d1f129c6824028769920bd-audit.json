@@ -19,6 +19,11 @@
             "date": 1774313257997,
             "name": "E:\\workspace\\ipspool\\server\\ips_autobot_svr\\logs\\admin-login-2026-03-24.log",
             "hash": "824fdcb18a35915f8be129590cc61d22e5d90726016a9b2982386247bde50a94"
+        },
+        {
+            "date": 1784952599196,
+            "name": "E:\\workspace\\ipspool\\server\\ips_autobot_svr\\logs\\admin-login-2026-07-25.log",
+            "hash": "69db8ddcc51e6839e483f8a29bb738d45c10107cbf2f454342df03ebdc64c465"
         }
     ],
     "hashType": "sha256"

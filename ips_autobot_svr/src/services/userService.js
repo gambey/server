@@ -6,7 +6,7 @@ const { appColumnMap } = require('../utils/clientApp');
 
 const SALT_ROUNDS = 10;
 
-const LIST_USER_COLS = `id, username, remark, phone, created_at, last_login_at, status,
+const LIST_USER_COLS = `id, username, remark, phone, created_at, last_login_at, is_test, status,
   member_type_zhiling, member_type_yifei,
   member_expire_at_zhiling, member_expire_at_yifei,
   score_zhiling, score_yifei,
@@ -45,6 +45,7 @@ function attachClients(row) {
     username: rest.username,
     remark: rest.remark || '',
     phone: rest.phone,
+    is_test: rest.is_test != null ? rest.is_test : 0,
     status: rest.status,
     created_at: rest.created_at,
     last_login_at: rest.last_login_at,
@@ -58,7 +59,7 @@ function attachClients(row) {
   };
 }
 
-async function list({ page = 1, limit = 20, username, remark, phone, status, created_at_from, created_at_to, last_login_from, last_login_to }) {
+async function list({ page = 1, limit = 20, username, remark, phone, status, is_test, created_at_from, created_at_to, last_login_from, last_login_to }) {
   const safeLimit = Math.min(Math.max(1, parseInt(limit, 10) || 20), 100);
   const safePage = Math.max(1, parseInt(page, 10) || 1);
   const offset = (safePage - 1) * safeLimit;
@@ -80,6 +81,10 @@ async function list({ page = 1, limit = 20, username, remark, phone, status, cre
   if (status !== undefined && status !== '' && (status === 0 || status === 1)) {
     where.push('status = ?');
     params.push(status);
+  }
+  if (is_test !== undefined && is_test !== '' && (is_test === 0 || is_test === 1)) {
+    where.push('is_test = ?');
+    params.push(is_test);
   }
   if (created_at_from) {
     where.push('created_at >= ?');
@@ -197,13 +202,19 @@ async function clearMacAddr(userId, app) {
   await pool.query(`UPDATE users SET ${macCol} = NULL WHERE id = ?`, [userId]);
 }
 
-async function create({ username, phone, password, memberType = 0 }) {
+async function create({ username, phone, password, memberType = 0, isTest = false }) {
   const hash = await bcrypt.hash(password, SALT_ROUNDS);
+  const isTestVal = isTest ? 1 : 0;
   const [result] = await pool.query(
-    'INSERT INTO users (username, phone, password_hash, member_type_zhiling, member_type_yifei) VALUES (?, ?, ?, ?, 0)',
-    [username || null, phone, hash, memberType]
+    'INSERT INTO users (username, phone, password_hash, member_type_zhiling, member_type_yifei, is_test) VALUES (?, ?, ?, ?, 0, ?)',
+    [username || null, phone, hash, memberType, isTestVal]
   );
-  return result.insertId;
+  const id = result.insertId;
+  if (isTestVal === 1) {
+    await addMemberExpireDays(id, 15, 'zhiling');
+    await addMemberExpireDays(id, 15, 'yifei');
+  }
+  return id;
 }
 
 async function verifyPassword(plain, hash) {

@@ -32,6 +32,9 @@ const router = express.Router();
  *         name: status
  *         schema: { type: integer, enum: [0, 1] }
  *       - in: query
+ *         name: is_test
+ *         schema: { type: integer, enum: [0, 1], description: "0=否 1=是，筛选测试/非测试用户" }
+ *       - in: query
  *         name: created_at_from
  *         schema: { type: string }
  *       - in: query
@@ -64,6 +67,7 @@ const router = express.Router();
  *                           username: { type: string, nullable: true }
  *                           remark: { type: string }
  *                           phone: { type: string }
+ *                           is_test: { type: integer, enum: [0, 1], description: "0=否 1=是" }
  *                           status: { type: integer }
  *                           created_at: { type: string }
  *                           last_login_at: { type: string, nullable: true }
@@ -88,9 +92,10 @@ const router = express.Router();
  *               phone: { type: string }
  *               passwordEncrypted: { type: string }
  *               member_type: { type: integer, enum: [0, 1], description: "Initial member_type for zhiling client only; yifei starts as 0" }
+ *               isTest: { type: integer, enum: [0, 1], description: "Whether this is a test user; when 1, both apps get 15 days membership on create" }
  *     responses:
  *       201:
- *         description: User created; response includes clients.zhiling and clients.yifei defaults
+ *         description: User created; response includes is_test and clients.zhiling/yifei (test users include 15-day member_expire_at)
  *       409:
  *         description: Username already registered
  */
@@ -122,6 +127,7 @@ router.post('/', decryptPasswordFields, userController.createUser);
  *                     phone: { type: string }
  *                     passwordEncrypted: { type: string }
  *                     member_type: { type: integer, enum: [0, 1] }
+ *                     isTest: { type: integer, enum: [0, 1] }
  *     responses:
  *       201:
  *         description: Created at least one user; per-item result returned
@@ -147,6 +153,8 @@ router.post('/batch', userController.batchCreateUsers);
  *               phone: { type: string, description: Phone number (use either phone or username) }
  *               username: { type: string, description: Username (use either phone or username) }
  *               passwordEncrypted: { type: string }
+ *               app: { type: string, enum: [zhiling, yifei], description: "When set, issues refreshToken bound to this app" }
+ *               mac_addr: { type: string, description: "Optional device MAC; bound to refreshToken when provided" }
  *     responses:
  *       200:
  *         description: Login success; user object has shared fields and clients.zhiling / clients.yifei
@@ -159,7 +167,8 @@ router.post('/batch', userController.batchCreateUsers);
  *                 data:
  *                   type: object
  *                   properties:
- *                     token: { type: string }
+ *                     token: { type: string, description: Access JWT (default 12h) }
+ *                     refreshToken: { type: string, nullable: true, description: Opaque refresh token (only when app is provided) }
  *                     user:
  *                       type: object
  *                       properties:
@@ -180,6 +189,64 @@ router.post('/batch', userController.batchCreateUsers);
  */
 router.post('/login', decryptPasswordFields, userController.login);
 
+/**
+ * @openapi
+ * /api/users/token/refresh:
+ *   post:
+ *     summary: Refresh access token (rotating refresh token; MAC-bound when issued with mac_addr)
+ *     tags: [User]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [refreshToken, app]
+ *             properties:
+ *               refreshToken: { type: string }
+ *               app: { type: string, enum: [zhiling, yifei] }
+ *               mac_addr: { type: string, description: "Required when the refresh token was bound to a MAC" }
+ *     responses:
+ *       200:
+ *         description: New access token and rotated refreshToken
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 code: { type: integer, example: 0 }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     token: { type: string }
+ *                     refreshToken: { type: string }
+ *       400:
+ *         description: Missing app or invalid MAC
+ *       401:
+ *         description: Invalid, expired, revoked, or MAC mismatch
+ *       403:
+ *         description: User disabled
+ */
+router.post('/token/refresh', userController.refreshAccessToken);
+
+/**
+ * @openapi
+ * /api/users/logout:
+ *   post:
+ *     summary: Logout and revoke refresh token(s)
+ *     tags: [User]
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               refreshToken: { type: string, description: "Preferred: revoke this refresh token (works even if access JWT expired)" }
+ *     responses:
+ *       200:
+ *         description: Logged out
+ */
+router.post('/logout', userController.logout);
 /**
  * @openapi
  * /api/users/me:

@@ -17,6 +17,8 @@
     "db:migrate-user-score-tiers": "node scripts/migrate-add-user-score-tiers.js",
     "db:migrate-admin-type": "node scripts/migrate-add-admin-type.js",
     "db:migrate-multi-app": "node scripts/migrate-multi-app.js",
+    "db:migrate-user-is-test": "node scripts/migrate-add-user-is-test.js",
+    "db:migrate-refresh-tokens": "node scripts/migrate-add-refresh-tokens.js",
     "db:normalize-user-expire-eod": "node scripts/normalize-user-expire-eod.js"
   },
   "keywords": [],

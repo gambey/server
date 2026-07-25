@@ -33,11 +33,13 @@ Admin and user auth, logs, recharge APIs. Multi-app zhiling/yifei — pass app w
 | POST | [/api/users](#postapiusers) | Create user |
 | POST | [/api/users/batch](#postapiusersbatch) | Batch create users |
 | POST | [/api/users/login](#postapiuserslogin) | User login (by phone or username) |
+| POST | [/api/users/logout](#postapiuserslogout) | Logout and revoke refresh token(s) |
 | GET | [/api/users/mac](#getapiusersmac) | Get bound MAC for current user or admin-specified user |
 | PUT | [/api/users/mac](#putapiusersmac) | Bind or update MAC (globally unique) |
 | POST | [/api/users/mac/verify](#postapiusersmacverify) | Verify MAC matches bound value (user JWT only) |
 | GET | [/api/users/me](#getapiusersme) | Get current user profile |
 | PUT | [/api/users/password](#putapiuserspassword) | Change password (no old password required; user self or admin for another user) |
+| POST | [/api/users/token/refresh](#postapiuserstokenrefresh) | Refresh access token (rotating refresh token; MAC-bound when issued with mac_addr) |
 | PUT | [/api/users/{id}](#putapiusersid) | Update user profile fields (admin only; both super admin and normal admin can edit remark) |
 | PUT | [/api/users/{id}/disable](#putapiusersiddisable) | Disable user (admin only) |
 | DELETE | [/api/users/{id}/mac](#deleteapiusersidmac) | Unbind user MAC (super admin only) |
@@ -710,6 +712,11 @@ status?: enum[0, 1]
 ```
 
 ```typescript
+// 0=否 1=是，筛选测试/非测试用户
+is_test?: enum[0, 1]
+```
+
+```typescript
 created_at_from?: string
 ```
 
@@ -740,6 +747,8 @@ last_login_to?: string
       username?: string
       remark?: string
       phone?: string
+      // 0=否 1=是
+      is_test?: enum[0, 1]
       status?: integer
       created_at?: string
       last_login_at?: string
@@ -774,12 +783,14 @@ Create user
   passwordEncrypted: string
   // Initial member_type for zhiling client only; yifei starts as 0
   member_type?: enum[0, 1]
+  // Whether this is a test user; when 1, both apps get 15 days membership on create
+  isTest?: enum[0, 1]
 }
 ```
 
 #### Responses
 
-- 201 User created; response includes clients.zhiling and clients.yifei defaults
+- 201 User created; response includes is_test and clients.zhiling/yifei (test users include 15-day member_expire_at)
 
 - 409 Username already registered
 
@@ -801,6 +812,7 @@ Batch create users
     phone: string
     passwordEncrypted: string
     member_type?: enum[0, 1]
+    isTest?: enum[0, 1]
   }[]
 }
 ```
@@ -829,6 +841,10 @@ User login (by phone or username)
   // Username (use either phone or username)
   username?: string
   passwordEncrypted: string
+  // When set, issues refreshToken bound to this app
+  app?: enum[zhiling, yifei]
+  // Optional device MAC; bound to refreshToken when provided
+  mac_addr?: string
 }
 ```
 
@@ -842,7 +858,10 @@ User login (by phone or username)
 {
   code?: integer
   data: {
+    // Access JWT (default 12h)
     token?: string
+    // Opaque refresh token (only when app is provided)
+    refreshToken?: string
     user: {
       id?: integer
       username?: string
@@ -863,6 +882,28 @@ User login (by phone or username)
 - 401 Invalid credentials
 
 - 409 Multiple accounts share the same phone; use username login
+
+***
+
+### [POST]/api/users/logout
+
+- Summary  
+Logout and revoke refresh token(s)
+
+#### RequestBody
+
+- application/json
+
+```typescript
+{
+  // Preferred: revoke this refresh token (works even if access JWT expired)
+  refreshToken?: string
+}
+```
+
+#### Responses
+
+- 200 Logged out
 
 ***
 
@@ -987,6 +1028,48 @@ bearerAuth
 #### Responses
 
 - 200 Password updated
+
+***
+
+### [POST]/api/users/token/refresh
+
+- Summary  
+Refresh access token (rotating refresh token; MAC-bound when issued with mac_addr)
+
+#### RequestBody
+
+- application/json
+
+```typescript
+{
+  refreshToken: string
+  app: enum[zhiling, yifei]
+  // Required when the refresh token was bound to a MAC
+  mac_addr?: string
+}
+```
+
+#### Responses
+
+- 200 New access token and rotated refreshToken
+
+`application/json`
+
+```typescript
+{
+  code?: integer
+  data: {
+    token?: string
+    refreshToken?: string
+  }
+}
+```
+
+- 400 Missing app or invalid MAC
+
+- 401 Invalid, expired, revoked, or MAC mismatch
+
+- 403 User disabled
 
 ***
 

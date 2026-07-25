@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS users (
   `365d_score_yifei` INT NOT NULL DEFAULT 3600,
   mac_addr_zhiling VARCHAR(32) DEFAULT NULL COMMENT '智灵网卡 MAC',
   mac_addr_yifei VARCHAR(32) DEFAULT NULL COMMENT '翼飞网卡 MAC',
+  is_test TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0=否 1=是',
   status TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0=禁用 1=正常',
   UNIQUE KEY uq_users_username (username),
   UNIQUE KEY uq_users_mac_zhiling (mac_addr_zhiling),
@@ -83,6 +84,22 @@ CREATE TABLE IF NOT EXISTS user_login_logs (
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_user_id (user_id),
   INDEX idx_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_refresh_tokens (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  token_hash CHAR(64) NOT NULL COMMENT 'sha256 hex of refresh token',
+  app VARCHAR(16) NOT NULL COMMENT 'zhiling|yifei',
+  mac_addr VARCHAR(32) DEFAULT NULL COMMENT 'bound device MAC AA:BB:...',
+  expires_at DATETIME NOT NULL,
+  revoked TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0=active 1=revoked',
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  last_used_at DATETIME DEFAULT NULL,
+  UNIQUE KEY uq_refresh_token_hash (token_hash),
+  INDEX idx_refresh_user_app (user_id, app),
+  INDEX idx_refresh_expires (expires_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS score_record (

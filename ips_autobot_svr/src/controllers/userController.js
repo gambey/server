@@ -1,4 +1,5 @@
 const userService = require('../services/userService');
+const refreshTokenService = require('../services/refreshTokenService');
 const jwtAuth = require('../middleware/auth');
 const { userLoginLogger } = require('../utils/logger');
 const pool = require('../config/db');
@@ -9,8 +10,6 @@ const rsa = require('../utils/rsa');
 function buildUserProfile(user) {
   return userService.attachClients(user);
 }
-
-const DEFAULT_CLIENT = { member_type: 0, member_expire_at: null, score: 0, mac_addr: null, '30d_score': 300, '90d_score': 900, '180d_score': 1800, '365d_score': 3600 };
 
 async function writeUserLoginLog(userId, phone, ip, success) {
   userLoginLogger.info({ userId, phone, ip, success });
@@ -31,6 +30,12 @@ async function listUsers(req, res, next) {
     const rawPhone = req.query.phone;
     const phone = typeof rawPhone === 'string' && rawPhone.trim() ? rawPhone.trim() : undefined;
     const status = req.query.status !== undefined && req.query.status !== '' ? parseInt(req.query.status, 10) : undefined;
+    const rawIsTest = req.query.is_test;
+    let is_test;
+    if (rawIsTest !== undefined && rawIsTest !== '') {
+      const parsedIsTest = parseInt(rawIsTest, 10);
+      if (parsedIsTest === 0 || parsedIsTest === 1) is_test = parsedIsTest;
+    }
     const created_at_from = req.query.created_at_from || undefined;
     const created_at_to = req.query.created_at_to || undefined;
     const last_login_from = req.query.last_login_from || undefined;
@@ -43,6 +48,7 @@ async function listUsers(req, res, next) {
       remark,
       phone,
       status: status === 0 || status === 1 ? status : undefined,
+      is_test,
       created_at_from,
       created_at_to,
       last_login_from,
@@ -62,16 +68,7 @@ async function createUser(req, res, next) {
     }
     res.status(201).json({
       code: 0,
-      data: {
-        id: created.id,
-        username: created.username,
-        remark: '',
-        phone: created.phone,
-        clients: {
-          zhiling: { ...DEFAULT_CLIENT, member_type: created.memberType },
-          yifei: { ...DEFAULT_CLIENT },
-        },
-      },
+      data: created.profile,
     });
   } catch (err) {
     next(err);
@@ -79,7 +76,7 @@ async function createUser(req, res, next) {
 }
 
 async function createSingleUser(payload = {}) {
-  const { username, phone, password, passwordEncrypted, member_type: memberTypeRaw } = payload;
+  const { username, phone, password, passwordEncrypted, member_type: memberTypeRaw, isTest: isTestRaw } = payload;
   const account = typeof username === 'string' ? username.trim() : '';
   const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
   let plainPassword = typeof password === 'string' ? password : '';
@@ -97,13 +94,27 @@ async function createSingleUser(payload = {}) {
   if (!(memberType === 0 || memberType === 1)) {
     return { ok: false, code: 400, message: 'member_type must be 0 or 1' };
   }
+  let isTest = false;
+  if (isTestRaw !== undefined) {
+    if (typeof isTestRaw === 'boolean') {
+      isTest = isTestRaw;
+    } else {
+      const parsedIsTest = parseInt(isTestRaw, 10);
+      if (!(parsedIsTest === 0 || parsedIsTest === 1)) {
+        return { ok: false, code: 400, message: 'isTest must be 0 or 1' };
+      }
+      isTest = parsedIsTest === 1;
+    }
+  }
   const existing = await userService.findByUsername(account);
   if (existing) {
     return { ok: false, code: 409, message: 'Username already registered' };
   }
   try {
-    const id = await userService.create({ username: account, phone: cleanPhone, password: plainPassword, memberType });
-    return { ok: true, id, username: account, phone: cleanPhone, memberType };
+    const id = await userService.create({ username: account, phone: cleanPhone, password: plainPassword, memberType, isTest });
+    const user = await userService.findById(id);
+    const profile = userService.attachClients(user);
+    return { ok: true, id, username: account, phone: cleanPhone, memberType, isTest: isTest ? 1 : 0, profile };
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {
       return { ok: false, code: 409, message: 'Username already registered' };
@@ -173,7 +184,7 @@ async function batchCreateUsers(req, res, next) {
 
 async function login(req, res, next) {
   try {
-    const { phone, username, password } = req.body;
+    const { phone, username, password, app: appRaw, mac_addr: rawMac } = req.body;
     const ip = req.ip || req.connection?.remoteAddress;
     const account = username != null && String(username).trim() !== '' ? String(username).trim() : (phone != null ? String(phone).trim() : '');
     if (!password) {
@@ -208,17 +219,109 @@ async function login(req, res, next) {
       await writeUserLoginLog(user.id, account, ip, false);
       return res.status(401).json({ code: 401, message: 'Invalid credentials' });
     }
+
+    let app;
+    try {
+      app = parseApp(appRaw, { required: false });
+    } catch (e) {
+      return res.status(e.statusCode || 400).json({ code: e.statusCode || 400, message: e.message });
+    }
+
+    let macAddr = null;
+    if (rawMac != null && String(rawMac).trim() !== '') {
+      try {
+        macAddr = normalizeMac(rawMac);
+      } catch (e) {
+        return res.status(400).json({ code: 400, message: e.message || 'Invalid MAC address' });
+      }
+    }
+
     await userService.updateLastLogin(user.id, ip);
     await writeUserLoginLog(user.id, account, ip, true);
     const token = jwtAuth.sign({ id: user.id, role: 'user', phone: user.phone });
     const profile = buildUserProfile(user);
+
+    let refreshToken = null;
+    if (app) {
+      refreshToken = await refreshTokenService.issue({
+        userId: user.id,
+        app,
+        macAddr,
+      });
+    }
+
     res.json({
       code: 0,
       data: {
         token,
+        refreshToken,
         user: { ...profile, last_login_at: new Date().toISOString() },
       },
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function refreshAccessToken(req, res, next) {
+  try {
+    const { refreshToken, mac_addr: rawMac } = req.body || {};
+    let app;
+    try {
+      app = parseApp(req.body?.app || req.query?.app, { required: true });
+    } catch (e) {
+      return res.status(e.statusCode || 400).json({ code: e.statusCode || 400, message: e.message });
+    }
+
+    let macAddr = null;
+    if (rawMac != null && String(rawMac).trim() !== '') {
+      try {
+        macAddr = normalizeMac(rawMac);
+      } catch (e) {
+        return res.status(400).json({ code: 400, message: e.message || 'Invalid MAC address' });
+      }
+    }
+
+    let rotated;
+    try {
+      rotated = await refreshTokenService.rotate({ refreshToken, app, macAddr });
+    } catch (e) {
+      if (e.statusCode === 401 || e.statusCode === 403 || e.statusCode === 400) {
+        return res.status(e.statusCode).json({ code: e.statusCode, message: e.message });
+      }
+      throw e;
+    }
+
+    const token = jwtAuth.sign({ id: rotated.userId, role: 'user', phone: rotated.phone });
+    res.json({
+      code: 0,
+      data: {
+        token,
+        refreshToken: rotated.refreshToken,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function logout(req, res, next) {
+  try {
+    const { refreshToken } = req.body || {};
+    if (refreshToken) {
+      await refreshTokenService.revokeByToken(refreshToken);
+      return res.json({ code: 0, message: 'Logged out' });
+    }
+
+    const authHeader = req.headers.authorization;
+    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    if (token) {
+      const payload = jwtAuth.verify(token);
+      if (payload && payload.role === 'user' && payload.id) {
+        await refreshTokenService.revokeAllForUser(payload.id);
+      }
+    }
+    res.json({ code: 0, message: 'Logged out' });
   } catch (err) {
     next(err);
   }
@@ -252,6 +355,7 @@ async function changePassword(req, res, next) {
       return res.status(404).json({ code: 404, message: 'User not found' });
     }
     await userService.changePassword(targetUserId, newPassword);
+    await refreshTokenService.revokeAllForUser(targetUserId);
     res.json({ code: 0, message: 'Password updated' });
   } catch (err) {
     next(err);
@@ -357,6 +461,7 @@ async function unbindMac(req, res, next) {
       return res.status(404).json({ code: 404, message: 'User not found' });
     }
     await userService.clearMacAddr(targetId, app);
+    await refreshTokenService.revokeAllForUser(targetId, app);
     res.json({ code: 0, data: { id: targetId, app, mac_addr: null } });
   } catch (err) {
     next(err);
@@ -404,6 +509,7 @@ async function disableUser(req, res, next) {
       return res.status(404).json({ code: 404, message: 'User not found' });
     }
     await userService.setDisabled(targetId, true);
+    await refreshTokenService.revokeAllForUser(targetId);
     res.json({ code: 0, message: 'User disabled' });
   } catch (err) {
     next(err);
@@ -578,6 +684,8 @@ module.exports = {
   createUser,
   batchCreateUsers,
   login,
+  refreshAccessToken,
+  logout,
   me,
   changePassword,
   getMac,

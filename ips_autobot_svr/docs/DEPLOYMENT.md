@@ -54,6 +54,8 @@ unzip -o ips_autobot_svr.zip -d ips_autobot_svr
 cd ips_autobot_svr
 ```
 
+
+
 ## 3. 首次部署
 
 在项目根目录执行：
@@ -79,6 +81,8 @@ docker compose exec app node scripts/seed-admin.js
 
 - 用户名：`admin`
 - 密码：`admin123`（首次登录后请立即修改）
+
+
 
 ## 4. 日常运维
 
@@ -107,6 +111,8 @@ docker compose logs -f app
 docker compose logs -f mysql
 ```
 
+
+
 ### 更新客户端配置包（`client_settings.zip` / `client_settings_yifei.zip`，无需重建镜像）
 
 `docker-compose.yml` 已将项目根目录下两个文件只读挂载到容器内：
@@ -132,6 +138,8 @@ docker compose up -d --force-recreate app
 
 > 将 `/opt/ips_autobot_svr` 和 `/path/to/new/...` 替换为你的实际路径。
 
+
+
 #### 为什么建议 `--force-recreate`
 
 Linux 对**单文件** bind mount 时，如果上传工具（例如宝塔“上传覆盖”）采用“删除再创建同名文件”的方式，会生成新的 inode，容器仍可能读取旧 inode 对应内容。`--force-recreate app` 可一次性消除此问题。
@@ -152,6 +160,8 @@ docker exec ips_autobot_svr sha256sum /app/client_settings.zip /app/client_setti
 curl -i -H "Authorization: Bearer <USER_JWT>" http://127.0.0.1:3002/api/client-settings.zip
 curl -i -H "Authorization: Bearer <USER_JWT>" http://127.0.0.1:3002/api/client-settings-yifei.zip
 ```
+
+
 
 ## 5. 升级发布
 
@@ -180,7 +190,12 @@ docker compose exec app npm run db:migrate-user-score-tiers
 docker compose exec app npm run db:migrate-admin-type
 # 智灵/翼飞多客户端：用户列拆分、充值表、score_record.client_app（破坏性，先备份）
 docker compose exec app npm run db:migrate-multi-app
+# 新增is_test for users table
+docker compose exec app npm run db:migrate-user-is-test 
+
 ```
+
+
 
 ## 6. 回滚
 
@@ -190,6 +205,8 @@ docker compose exec app npm run db:migrate-multi-app
 git checkout <previous_commit>
 docker-compose up -d --build
 ```
+
+
 
 ## 7. 备份与恢复
 
@@ -204,6 +221,8 @@ docker exec ips_autobot_mysql sh -c "mysqldump -uroot -pgR7iKWTvQLLqhhwn ips_aut
 ```bash
 docker exec -i ips_autobot_mysql sh -c "mysql -uroot -pgR7iKWTvQLLqhhwn ips_autobot" < backup.sql
 ```
+
+
 
 ### 进入 MySQL 交互式控制台
 
@@ -222,12 +241,16 @@ docker exec -i ips_autobot_mysql sh -c "mysql -uroot -pgR7iKWTvQLLqhhwn ips_auto
   - 确认应用已用新镜像重建；
   - 按需设置 `CORS_ORIGIN` 并重启容器。
 
+
+
 ## 9. 安全建议
 
 - 生产环境必须设置强 `JWT_SECRET`；
 - 首次部署后立即修改默认管理员密码；
 - 如无需宿主机直连数据库，建议去掉 MySQL 对外端口映射；
 - 建议前置 Nginx/Caddy 并启用 HTTPS。
+
+
 
 ## 10. 生产环境部署步骤（推荐）
 
@@ -238,6 +261,8 @@ docker exec -i ips_autobot_mysql sh -c "mysql -uroot -pgR7iKWTvQLLqhhwn ips_auto
 - 建议系统：Ubuntu 22.04 LTS / Debian 12
 - 安装 Docker 与 Docker Compose
 - 建议仅开放端口：`80`、`443`（`3000`、`3306` 仅内网或不开放）
+
+
 
 ### 步骤 2：准备代码与环境变量
 
@@ -290,17 +315,21 @@ JWT_SECRET=<strong-random-secret>
 CORS_ORIGIN=https://your-frontend-domain.com
 ```
 
+
+
 ### 步骤 3：使用生产配置（不暴露数据库端口）
 
-仓库已提供 **`docker-compose.prod.yml`**（与根目录 `docker-compose.yml` 叠加使用）。
+仓库已提供 `docker-compose.prod.yml`（与根目录 `docker-compose.yml` 叠加使用）。
 
-在服务器将 **`.env.production.example` 复制为 `.env`**，填写 `JWT_SECRET`、`MYSQL_ROOT_PASSWORD`（与数据库 root 密码一致）及可选 `CORS_ORIGIN`。
+在服务器将 `.env.production.example` **复制为** `.env`，填写 `JWT_SECRET`、`MYSQL_ROOT_PASSWORD`（与数据库 root 密码一致）及可选 `CORS_ORIGIN`。
 
 说明：
 
 - `mysql.ports: []` 表示不暴露数据库到宿主机公网。
 - `app` 仅绑定本机回环地址，外部访问通过反向代理转发。
 - Nginx 示例见 `deploy/nginx/ips_autobot_svr.conf.sample`。
+
+
 
 ### 步骤 4：首次生产启动
 
@@ -314,6 +343,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app node scripts/init-db.js
 docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app node scripts/seed-admin.js
 ```
+
+
 
 ### 步骤 5：配置反向代理（Nginx）
 
@@ -332,6 +363,8 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
+
+
 ### 步骤 6：启用 HTTPS（Let's Encrypt）
 
 ```bash
@@ -345,6 +378,8 @@ sudo certbot --nginx -d api.your-domain.com
 ```bash
 sudo certbot renew --dry-run
 ```
+
+
 
 ### 步骤 7：生产升级发布
 
@@ -374,12 +409,16 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app npm 
 docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T app npm run db:migrate-multi-app
 ```
 
+
+
 ### 步骤 8：生产回滚
 
 ```bash
 git checkout <stable_commit_or_tag>
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
+
+
 
 ### 步骤 9：生产验收清单
 

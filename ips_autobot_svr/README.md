@@ -147,7 +147,8 @@ ips_autobot_svr/
 | `PORT` | 服务监听端口 | `3000` |
 | `NODE_ENV` | 运行环境 | `development` |
 | `JWT_SECRET` | JWT 签名密钥（生产务必修改） | 见 .env.example |
-| `JWT_EXPIRES_IN` | JWT 过期时间 | `7d` |
+| `JWT_EXPIRES_IN` | Access JWT 过期时间 | `12h` |
+| `REFRESH_TOKEN_EXPIRES_DAYS` | Refresh Token 有效天数 | `30` |
 | `RSA_PRIVATE_KEY_PEM` | RSA 私钥 PEM（可选，不填则启动时生成） | - |
 | `RSA_PUBLIC_KEY_PEM` | RSA 公钥 PEM（与私钥成对使用） | - |
 | `LOG_RETENTION_DAYS` | 登录日志文件保留天数 | `30` |

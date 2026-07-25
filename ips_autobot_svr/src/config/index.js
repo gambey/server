@@ -17,7 +17,8 @@ module.exports = {
 
   jwt: {
     secret: process.env.JWT_SECRET || 'your-jwt-secret-change-in-production',
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+    expiresIn: process.env.JWT_EXPIRES_IN || '12h',
+    refreshExpiresDays: parseInt(process.env.REFRESH_TOKEN_EXPIRES_DAYS || '30', 10),
   },
 
   rsa: {
