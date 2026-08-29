@@ -161,7 +161,23 @@ curl -i -H "Authorization: Bearer <USER_JWT>" http://127.0.0.1:3002/api/client-s
 curl -i -H "Authorization: Bearer <USER_JWT>" http://127.0.0.1:3002/api/client-settings-yifei.zip
 ```
 
+---
 
+### 更新客户端程序（单文件 EXE，可选自动更新）
+
+智灵 / 翼飞客户端可检查服务器上的新版本并下载替换 EXE。
+
+- **原理与策略、维护步骤**见 **[VerCtl.md](./VerCtl.md)**  
+- 目录与接口速查见 **[client-release.md](./client-release.md)**
+
+要点：
+
+- 目录：`releases/zhiling/`、`releases/yifei/`（各含 `version.json` + `app.exe`）
+- Compose 已挂载 `./releases:/app/releases:ro`，换文件后通常无需 rebuild
+- 接口：`GET /api/client-releases/{app}/latest`、`GET /api/client-releases/{app}/download`（需用户 JWT）
+- 设置页提供「检查更新」；启动进入主界面时也会静默检查（可选更新）
+
+---
 
 ## 5. 升级发布
 

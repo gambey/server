@@ -14,6 +14,8 @@ Admin and user auth, logs, recharge APIs. Multi-app zhiling/yifei — pass app w
 | POST | [/api/admin/login](#postapiadminlogin) | Admin login |
 | PUT | [/api/admin/password](#putapiadminpassword) | Change current admin password |
 | DELETE | [/api/admin/{id}](#deleteapiadminid) | Delete admin (admin only) |
+| GET | [/api/client-releases/{app}/download](#getapiclient-releasesappdownload) | Download latest client single-file EXE |
+| GET | [/api/client-releases/{app}/latest](#getapiclient-releasesapplatest) | Get latest client EXE release metadata |
 | GET | [/api/client-settings-yifei.zip](#getapiclient-settings-yifeizip) | Download yifei client settings archive |
 | GET | [/api/client-settings.zip](#getapiclient-settingszip) | Download bundled client settings archive |
 | GET | [/api/logs/admin-login](#getapilogsadmin-login) | List admin login logs (admin only) |
@@ -179,6 +181,78 @@ bearerAuth
 - 400 Cannot delete self or invalid id
 
 - 404 Admin not found
+
+***
+
+### [GET]/api/client-releases/{app}/download
+
+- Summary  
+Download latest client single-file EXE
+
+- Description  
+Streams releases/{app}/app.exe. Download filename comes from version.json fileName. Requires user JWT.
+
+- Security  
+bearerAuth  
+
+#### Responses
+
+- 200 EXE binary
+
+`application/octet-stream`
+
+```typescript
+string
+```
+
+- 400 Invalid app
+
+- 401 Unauthorized
+
+- 403 User role required
+
+- 404 EXE or version metadata missing
+
+***
+
+### [GET]/api/client-releases/{app}/latest
+
+- Summary  
+Get latest client EXE release metadata
+
+- Description  
+Reads releases/{app}/version.json from the application root. app must be zhiling or yifei. Requires user JWT.
+
+- Security  
+bearerAuth  
+
+#### Responses
+
+- 200 Latest release metadata
+
+`application/json`
+
+```typescript
+{
+  code?: integer
+  data: {
+    app?: string
+    version?: string
+    fileName?: string
+    sha256?: string
+    notes?: string
+    size?: integer
+  }
+}
+```
+
+- 400 Invalid app
+
+- 401 Unauthorized
+
+- 403 User role required
+
+- 404 version.json not found
 
 ***
 

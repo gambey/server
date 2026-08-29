@@ -1,0 +1,6 @@
+{
+  "version": "1.0.0",
+  "fileName": "yifei.exe",
+  "sha256": "REPLACE_WITH_SHA256_OF_app.exe",
+  "notes": "示例：将本文件复制为 version.json，并放置同目录 app.exe"
+}

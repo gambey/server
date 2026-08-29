@@ -45,6 +45,8 @@ services:
       # 宿主机上的 zip 覆盖镜像内 COPY，更新本文件后无需 docker build（覆盖同名路径）
       - ./client_settings.zip:/app/client_settings.zip:ro
       - ./client_settings_yifei.zip:/app/client_settings_yifei.zip:ro
+      # 客户端单文件 EXE 发布目录（releases/{zhiling|yifei}/version.json + app.exe）
+      - ./releases:/app/releases:ro
     networks:
       - appnet
 
