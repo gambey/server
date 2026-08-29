@@ -430,6 +430,7 @@ async function putMac(req, res, next) {
     if (!user) {
       return res.status(404).json({ code: 404, message: 'User not found' });
     }
+    const previousMac = userService.clientSliceFromRow(user, app).mac_addr;
     try {
       await userService.updateMacAddr(targetUserId, normalized, app);
     } catch (e) {
@@ -437,6 +438,11 @@ async function putMac(req, res, next) {
         return res.status(409).json({ code: 409, message: e.message });
       }
       throw e;
+    }
+    const prevNorm = previousMac != null ? String(previousMac).toUpperCase() : null;
+    const nextNorm = String(normalized).toUpperCase();
+    if (prevNorm !== nextNorm) {
+      await refreshTokenService.updateMacForUserApp(targetUserId, app, normalized);
     }
     res.json({ code: 0, data: { app, mac_addr: normalized } });
   } catch (err) {

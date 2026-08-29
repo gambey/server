@@ -171,10 +171,31 @@ async function revokeAllForUser(userId, app = null) {
   );
 }
 
+/**
+ * Sync mac_addr on active refresh rows when user MAC binding changes (putMac).
+ * @param {number} userId
+ * @param {string} app
+ * @param {string} macAddr normalized MAC
+ */
+async function updateMacForUserApp(userId, app, macAddr) {
+  if (!isValidApp(app)) {
+    const err = new Error('app must be zhiling or yifei');
+    err.statusCode = 400;
+    throw err;
+  }
+  await pool.query(
+    `UPDATE user_refresh_tokens
+     SET mac_addr = ?
+     WHERE user_id = ? AND app = ? AND revoked = 0 AND expires_at > NOW()`,
+    [macAddr || null, userId, app]
+  );
+}
+
 module.exports = {
   issue,
   rotate,
   revokeByToken,
   revokeAllForUser,
+  updateMacForUserApp,
   hashToken,
 };

@@ -176,7 +176,16 @@ dotnet build -c Release
 | 刷新返回 403 `User disabled` | 用户被禁用，属预期；需管理员启用后重新登录 |
 | 改密后客户端掉线 | 预期行为：改密会撤销所有 refresh，需重新登录 |
 | 登录不返回 refreshToken | 登录请求未带 `app` 字段（旧客户端或调试直连）。新客户端会自动带上 |
-| 用户频繁要重新登录 | 检查服务端 `.env` 是否漏配或误设了很短的 `JWT_EXPIRES_IN` / `REFRESH_TOKEN_EXPIRES_DAYS` |
+| 用户频繁要重新登录 | 检查服务端 `.env` 是否漏配或误设了很短的 `JWT_EXPIRES_IN` / `REFRESH_TOKEN_EXPIRES_DAYS`；并确认客户端版本已包含「仅 401/403 续期失败才踢登录」的修复（网络超时不得 `SessionExpired`） |
+| 改绑 MAC 后续期失败 | 新服务端 `PUT /api/users/mac` 会同步更新该用户该 app 下未撤销 refresh 行的 `mac_addr`；客户端续期应发送绑定 MAC（`BoundMac`），不要每次取本机第一块网卡 |
+
+### 客户端续期约定（防误掉线）
+
+- **仅当** `POST /api/users/token/refresh` 返回 **401/403**（或本地无 refresh）时，才触发 `SessionExpired` → 登出并撤销。
+- 超时、网络错误、5xx 等瞬时失败：**保留** access/refresh，不登出、不调用 logout 撤销。
+- 续期请求优先使用已持久化的绑定 MAC（`BoundMac`），避免 VPN/网卡顺序变化导致 MAC mismatch。
+- 客户端可在 access 剩余不足约 1 小时时主动续期；主动续期同样遵守上述鉴权/瞬时区分。
+- `putMac` 改绑 MAC 后服务端会同步 refresh 表绑定；**不要**在每次登录时撤销该用户全部 refresh（保留多设备）。同一台机多开并共用同一 `auth.json` 仍是轮换 refresh 的已知限制。
 
 ---
 
@@ -185,16 +194,16 @@ dotnet build -c Release
 服务端：
 
 - `scripts/migrate-add-refresh-tokens.js`
-- `src/services/refreshTokenService.js`
-- `src/controllers/userController.js`（login / refreshAccessToken / logout / 撤销联动）
+- `src/services/refreshTokenService.js`（issue / rotate / revoke / `updateMacForUserApp`）
+- `src/controllers/userController.js`（login / refreshAccessToken / logout / putMac 同步 MAC / 撤销联动）
 - `src/routes/user.js`（新增路由与 OpenAPI 注释）
 - `src/config/index.js`、`.env` / `.env.example` / `.env.production`
 - `api.md`、`docs/openapi.json`
 
 客户端（智灵 `client/IpspoolAutomation`、翼飞 `client_yifei/yifei` 结构一致）：
 
-- `Services/ApiClient.cs`（401 自动续期、refresh / logout）
-- `Services/AuthService.cs`（access + refresh 持久化、SessionExpired）
+- `Services/ApiClient.cs`（401 自动续期、鉴权失败门控、BoundMac、主动续期 / logout）
+- `Services/AuthService.cs`（access + refresh 持久化、BoundMac 同步、SessionExpired）
 - `Services/TokenProtector.cs`（DPAPI 加密）
 - `Models/Auth/`（LoginRequest / LoginResult / UserLoginRequest / UserLoginResponse / TokenRefreshResult）
-- `App.xaml.cs`（注入 MAC 提供者、SessionExpired 跳登录）
+- `App.xaml.cs`（注入 MAC 提供者、主动续期定时器、SessionExpired 跳登录）
