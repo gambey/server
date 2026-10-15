@@ -31,7 +31,7 @@ Admin and user auth, logs, recharge APIs. Multi-app zhiling/yifei — pass app w
 | POST | [/api/score/zhiling/batch/add](#postapiscorezhilingbatchadd) | Batch add zhiling score for users (admin only) |
 | POST | [/api/score/zhiling/batch/add-expire](#postapiscorezhilingbatchadd-expire) | Batch add zhiling expire days and deduct score (admin only) |
 | POST | [/api/score/zhiling/batch/reduce-expire](#postapiscorezhilingbatchreduce-expire) | Batch reduce zhiling expire days (admin only) |
-| GET | [/api/users](#getapiusers) | List users (admin only) |
+| GET | [/api/users](#getapiusers) | List users (admin only; ordered by id ASC) |
 | POST | [/api/users](#postapiusers) | Create user |
 | POST | [/api/users/batch](#postapiusersbatch) | Batch create users |
 | POST | [/api/users/login](#postapiuserslogin) | User login (by phone or username) |
@@ -754,7 +754,7 @@ bearerAuth
 ### [GET]/api/users
 
 - Summary  
-List users (admin only)
+List users (admin only; ordered by id ASC)
 
 - Security  
 bearerAuth  

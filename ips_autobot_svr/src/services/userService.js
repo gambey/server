@@ -109,7 +109,7 @@ async function list({ page = 1, limit = 20, username, remark, phone, status, is_
     `SELECT ${LIST_USER_COLS}
      FROM users
      ${whereSql}
-     ORDER BY created_at ASC
+     ORDER BY id ASC
      LIMIT ?, ?`,
     [...params, offset, safeLimit]
   );

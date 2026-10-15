@@ -9,7 +9,7 @@ const router = express.Router();
  * @openapi
  * /api/users:
  *   get:
- *     summary: List users (admin only)
+ *     summary: List users (admin only; ordered by id ASC)
  *     tags: [User]
  *     security: [{ bearerAuth: [] }]
  *     parameters:

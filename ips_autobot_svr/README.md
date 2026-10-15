@@ -10,6 +10,7 @@ Node.js 服务端项目：Express + mysql2 + MySQL 8（Docker）+ Swagger + api.
 - [快速开始](#快速开始)
 - [项目结构](#项目结构)
 - [环境变量](#环境变量)
+- [认证与 Token 续期](#认证与-token-续期)
 - [主要接口](#主要接口)
 - [接口文档](#接口文档)
 - [数据库](#数据库)
@@ -155,6 +156,31 @@ ips_autobot_svr/
 
 ---
 
+## 认证与 Token 续期
+
+用户侧采用 **短效 Access JWT + 可轮换 Refresh Token**：
+
+| 项 | 说明 |
+|----|------|
+| Access JWT | `Authorization: Bearer <token>`，有效期由 `JWT_EXPIRES_IN` 控制（默认 `12h`） |
+| Refresh Token | 登录时传入合法 `app`（`zhiling` / `yifei`）才签发；默认有效 `REFRESH_TOKEN_EXPIRES_DAYS` 天（默认 `30`） |
+| 续期 | `POST /api/users/token/refresh`：校验 refresh（及已绑定的 MAC），轮换旧 refresh，返回新 access + 新 refresh |
+| MAC | 登录若带 `mac_addr`，refresh 会绑定该 MAC；续期须一致。`PUT /api/users/mac` 改绑时会同步更新该用户该 app 下未撤销 refresh 行的 `mac_addr`；解绑 MAC 会撤销对应 refresh |
+| 撤销 | 登出、改密、禁用用户、解绑 MAC 会撤销相关 refresh |
+
+管理员登录仅签发 Access JWT，**无** refresh 续期接口。
+
+部署 Access/Refresh 升级步骤与排障见 [Token 升级操作文档](docs/upgradeToken.md)。首次启用需执行：
+
+```bash
+npm run db:migrate-refresh-tokens
+# Docker：docker compose exec app npm run db:migrate-refresh-tokens
+```
+
+翼飞客户端可通过 `appsettings.json` 的 `EnableTokenRefresh` / `EnableProactiveTokenRefresh` 开关静默续期（默认开启）；关闭后 access 过期需重新登录。详见客户端仓库说明。
+
+---
+
 ## 主要接口
 
 | 方法 | 路径 | 说明 | 认证 |
@@ -164,12 +190,15 @@ ips_autobot_svr/
 | POST | `/api/admin` | 创建管理员（仅超级管理员） | 管理员 JWT |
 | PUT | `/api/admin/password` | 管理员修改密码 | 管理员 JWT |
 | POST | `/api/users` | 创建用户 | 否 |
-| POST | `/api/users/login` | 用户登录 | 否 |
+| POST | `/api/users/login` | 用户登录（可带 `app`/`mac_addr` 以签发 refresh） | 否 |
+| POST | `/api/users/token/refresh` | 用 refresh 换新 access（轮换 refresh；已绑 MAC 时需校验） | 否 |
+| POST | `/api/users/logout` | 撤销 refresh（可只传 `refreshToken`，access 过期亦可用） | 否 |
 | PUT | `/api/users/:id` | 编辑用户信息（仅超级管理员） | 管理员 JWT |
 | PUT | `/api/users/password` | 用户/管理员修改密码 | 用户或管理员 JWT |
 | GET | `/api/users/mac` | 查询当前或指定用户绑定的 MAC | 用户或管理员 JWT |
-| PUT | `/api/users/mac` | 绑定/更新 MAC（全局唯一） | 用户或管理员 JWT |
+| PUT | `/api/users/mac` | 绑定/更新 MAC（按 app 唯一；改绑同步 refresh MAC） | 用户或管理员 JWT |
 | POST | `/api/users/mac/verify` | 校验提交的 MAC 是否与绑定一致 | 用户 JWT |
+| DELETE | `/api/users/:id/mac` | 解绑 MAC（并撤销该 app 的 refresh） | 管理员 JWT |
 | POST | `/api/score/change` | 积分增加/扣减（仅管理员） | 管理员 JWT |
 | GET | `/api/score/records` | 积分记录查询（管理员全量、用户仅本人） | 用户或管理员 JWT |
 | PUT | `/api/users/:id/disable` | 禁用用户 | 管理员 JWT |
@@ -201,8 +230,8 @@ npm run docs:api-md
 
 - **引擎**：MySQL 8.0，建议使用 Docker 运行（见 `docker-compose.yml`）。
 - **库名**：`ips_autobot`（可由 `DB_NAME` 覆盖）。
-- **表**：`admins`、`users`、`recharge_records_zhiling`、`recharge_records_yifei`、`score_record`、`admin_login_logs`、`user_login_logs`。DDL 见 `src/db/schema.sql`。
-- **初始化**：首次部署执行 `npm run db:init`。若库表已存在且需为用户表增加「用户名」字段，执行一次 `npm run db:migrate-user-username`；若需增加用户网卡 MAC 字段与唯一索引，执行一次 `npm run db:migrate-user-mac`；若需增加积分字段与积分记录表，执行一次 `npm run db:migrate-user-score`；若需增加管理员分级字段，执行一次 `npm run db:migrate-admin-type`。
+- **表**：`admins`、`users`、`user_refresh_tokens`、`recharge_records_zhiling`、`recharge_records_yifei`、`score_record`、`admin_login_logs`、`user_login_logs`。DDL 见 `src/db/schema.sql`。
+- **初始化**：首次部署执行 `npm run db:init`。若库表已存在且需为用户表增加「用户名」字段，执行一次 `npm run db:migrate-user-username`；若需增加用户网卡 MAC 字段与唯一索引，执行一次 `npm run db:migrate-user-mac`；若需增加积分字段与积分记录表，执行一次 `npm run db:migrate-user-score`；若需增加管理员分级字段，执行一次 `npm run db:migrate-admin-type`；若需 Access/Refresh Token 表，执行一次 `npm run db:migrate-refresh-tokens`。
 
 ---
 
@@ -255,6 +284,12 @@ A: 执行 `npm run db:seed` 会创建初始管理员（用户名 `admin`，密�
 **Q: 客户端如何加密密码？**  
 A: 调用 `GET /api/public-key` 获取 PEM 公钥，使用各语言 RSA 库用该公钥加密明文密码，将 Base64 结果放在请求体的 `passwordEncrypted`（或 `oldPasswordEncrypted`/`newPasswordEncrypted`）中。
 
+**Q: 用户登录后为何没有 `refreshToken`？**  
+A: 登录请求须带合法 `app`（`zhiling` 或 `yifei`）才会签发 refresh。未带 `app` 的旧客户端只能使用约 12 小时的 access JWT，到期后需重新登录。
+
+**Q: 客户端频繁提示掉线 / 要重新登录？**  
+A: 常见原因：refresh 已过期或被撤销；续期时 MAC 与绑定不一致；改密/禁用/解绑 MAC；多开客户端共用同一 refresh 导致轮换互踢。核对 `.env` 中 `JWT_EXPIRES_IN` / `REFRESH_TOKEN_EXPIRES_DAYS`，并确认客户端已升级且续期开关开启。详见 [docs/upgradeToken.md](docs/upgradeToken.md)。
+
 **Q: api.md 可以手动改吗？**  
 A: 不可以。`api.md` 由 OpenAPI 规范自动生成，修改会在下次执行 `npm run docs:api-md` 时被覆盖。接口变更请改路由中的 JSDoc 或 `src/config/swagger.js`，再重新生成。
 
@@ -266,4 +301,5 @@ A: 不可以。`api.md` 由 OpenAPI 规范自动生成，修改会在下次执�
 - [开发指南](docs/DEVELOPMENT.md) — 本地开发、接口文档同步、调试说明
 - [部署文档](docs/DEPLOYMENT.md) — Docker 部署、初始化、升级与回滚（含 `docker-compose.prod.yml`、`.env.production.example`）
 - [MySQL 控制台](docs/MYSQL.md) — 进入 `mysql` 客户端的步骤与命令（含生产仅容器内连接）
+- [Token 升级操作文档](docs/upgradeToken.md) — Access/Refresh、迁移、客户端续期约定与排障
 - [需求变更（多软件支持）](docs/需求变更（多软件支持）.md) — 智灵/翼飞双客户端、迁移、`app` 参数与积分策略调整
